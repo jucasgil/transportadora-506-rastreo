@@ -397,7 +397,8 @@
     }
 
     function displayTimeline(events) {
-      document.getElementById('timeline').innerHTML = events.map(e => {
+      // Lo más reciente primero
+      document.getElementById('timeline').innerHTML = [...events].reverse().map(e => {
         const date = new Date(e.timestamp).toLocaleDateString('es-CO', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Bogota' });
         return `<div class="timeline-event"><div class="timeline-dot"></div><div class="timeline-content"><h4>${e.status}</h4><span class="time">${date}</span>${e.description ? `<p>${e.description}</p>` : ''}</div></div>`;
       }).join('');
