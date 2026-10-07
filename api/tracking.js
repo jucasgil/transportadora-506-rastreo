@@ -128,7 +128,7 @@ const STATUS_LABELS = {
 };
 
 function publicStatusLabel(rawName) {
-  if (!rawName) return 'Desconocido';
+  if (!rawName || typeof rawName !== 'string') return 'Desconocido';
   const key = rawName.trim().toLowerCase();
   return STATUS_LABELS[key] || rawName;
 }
@@ -343,6 +343,28 @@ function buildProgress(statusKeyLower) {
   return { stages, current_index: idx, state: 'normal' };
 }
 
+// Extrae el nombre del estado de un registro del historial de Velocity.
+// Acepta texto plano o un objeto { id, name, color } en varios nombres de campo.
+function historyStatusName(e) {
+  if (!e || typeof e !== 'object') return '';
+  const candidates = [
+    e.status, e.order_status, e.new_status, e.to_status, e.status_to,
+    e.current_status, e.state, e.status_name, e.order_status_name, e.name, e.event, e.title
+  ];
+  for (const c of candidates) {
+    if (!c) continue;
+    if (typeof c === 'string' && c.trim()) return c.trim();
+    if (typeof c === 'object' && typeof c.name === 'string' && c.name.trim()) return c.name.trim();
+  }
+  // Último recurso: cualquier sub-objeto que tenga un `name` de texto.
+  for (const v of Object.values(e)) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.name === 'string' && v.name.trim()) {
+      return v.name.trim();
+    }
+  }
+  return '';
+}
+
 function transformVelocityGoResponse(data, trackingId) {
   // Velocity devuelve el estado como objeto { id, name, color }, no como string plano
   const statusObj = data.order_status || {};
@@ -354,13 +376,27 @@ function transformVelocityGoResponse(data, trackingId) {
   const shipping = data.shipping_information || data.location || {};
   const customer = data.customer || {};
 
-  const events = Array.isArray(data.history) ? data.history.map(e => ({
-    timestamp: e.timestamp || e.created_at || e.date,
-    status: publicStatusLabel(e.status || e.name),
-    status_raw: (e.status || e.name || '').toString(),
-    description: e.description || e.message,
-    location: e.location
-  })) : [];
+  // Velocity ahora sí envía `history`, pero cada registro trae el estado en
+  // campos distintos a los que esperábamos (antes llegaba en null). Leemos el
+  // nombre del estado de las variantes conocidas; si no aparece, el evento se
+  // descarta en vez de mostrarse como "Desconocido".
+  const rawHistory = Array.isArray(data.history) ? data.history : [];
+  if (rawHistory.length) {
+    console.log('[HISTORY SAMPLE]', JSON.stringify(rawHistory[0]).slice(0, 800));
+  }
+  const events = rawHistory
+    .map(e => {
+      const name = historyStatusName(e);
+      return {
+        timestamp: e.timestamp || e.created_at || e.createdAt || e.date || e.updated_at || e.changed_at,
+        status: publicStatusLabel(name),
+        status_raw: name || '',
+        description: e.description || e.message || e.comment || e.notes || e.observation,
+        location: e.location
+      };
+    })
+    .filter(e => e.status_raw)
+    .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 
   const deliveryEstimate = buildDeliveryEstimate({
     statusKeyLower,
