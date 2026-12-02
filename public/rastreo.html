@@ -327,8 +327,10 @@
 
       renderProgress(data.progress);
 
+      // Historial oculto al cliente. Cambia a true para volver a mostrarlo.
+      const SHOW_HISTORY = false;
       const timelineSection = document.getElementById('timelineSection');
-      if (data.events?.length) {
+      if (SHOW_HISTORY && data.events?.length) {
         displayTimeline(data.events);
         timelineSection.hidden = false;
       } else {
